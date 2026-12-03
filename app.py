@@ -1,8 +1,8 @@
 import datetime
 import io
 import random
-import streamlit as st
 import pandas as pd
+import streamlit as st
 from PIL import Image, ImageDraw
 
 try:
@@ -12,73 +12,143 @@ except Exception:
     TURTLE_AVAILABLE = False
 
 # ==========================================
-# PAGE CONFIGURATION
+# 1. PAGE CONFIGURATION
 # ==========================================
 st.set_page_config(
     page_title="ShopImpact — Conscious Shopping Dashboard",
     page_icon="🌿",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 # ==========================================
-# CORE DATA STRUCTURES (LISTS & DICTIONARIES)
+# 2. CORE DATA STRUCTURES (LISTS & DICTIONARIES)
 # ==========================================
-# Estimated CO2e multiplier (kg CO2e per ₹100 spent) by product type
+# Estimated CO2e multiplier (kg CO2e per ₹100 spent) by product category
 PRODUCT_MULTIPLIERS = {
     "Second-hand Clothing": 0.08,
-    "Refillable Home Care": 0.15,
-    "Organic Groceries": 0.22,
-    "Electronics & Gadgets": 0.65,
-    "Fast Fashion Clothing": 0.85,
+    "Refillable Home Care": 0.14,
+    "Bamboo & Zero-Waste Essentials": 0.16,
+    "Organic & Local Groceries": 0.22,
+    "Recycled Stationery & Books": 0.25,
+    "Ethical Cotton / Khadi Apparel": 0.30,
+    "Refurbished Electronics": 0.32,
+    "Personal Care & Cosmetics": 0.48,
+    "Packaged Snacks & Beverages": 0.55,
+    "New Electronics & Gadgets": 0.68,
+    "Fast Fashion Clothing": 0.88,
     "Leather Footwear & Bags": 1.15,
 }
 
-# Greener alternatives by product type
-GREEN_ALTERNATIVES = {
+# Product catalog presets: specific item names, brands, and typical ₹ prices
+CATALOG_PRESETS = {
     "Second-hand Clothing": [
-        "Curated thrift swaps & local circular wardrobes",
-        "Mending & upcycling existing garments",
+        {"name": "Pre-loved Denim Jacket", "brand": "City Thrift Collective", "price": 750.0},
+        {"name": "Vintage Cotton Shirt", "brand": "Relove Closet", "price": 450.0},
     ],
     "Refillable Home Care": [
-        "Concentrated plant-based refill pouches",
-        "Zero-waste soap & detergent bars",
+        {"name": "Concentrated Floor Cleaner Refill (1L)", "brand": "EarthRefill", "price": 240.0},
+        {"name": "Plant-Based Dish & Laundry Pouch", "brand": "EcoWash India", "price": 380.0},
     ],
-    "Organic Groceries": [
-        "Seasonal local mandi / farmers' market produce",
-        "Bulk grains & pulses bought with cloth bags",
+    "Bamboo & Zero-Waste Essentials": [
+        {"name": "Bamboo Toothbrush Pack (4 pcs)", "brand": "BambooRoots", "price": 220.0},
+        {"name": "Steel Straw & Cutlery Travel Kit", "brand": "GreenHabit", "price": 350.0},
     ],
-    "Electronics & Gadgets": [
-        "Certified refurbished devices with warranty",
-        "Repairing existing gear or extending device lifespan",
+    "Organic & Local Groceries": [
+        {"name": "Weekly Seasonal Mandi Basket", "brand": "Local Organic Farm", "price": 850.0},
+        {"name": "Unpolished Millets & Pulses (3 kg)", "brand": "Kisan Earth", "price": 520.0},
+    ],
+    "Recycled Stationery & Books": [
+        {"name": "Seed-Paper Notebook Set", "brand": "GreenNote", "price": 280.0},
+        {"name": "Pre-owned Reference Book", "brand": "BookSwap", "price": 320.0},
+    ],
+    "Ethical Cotton / Khadi Apparel": [
+        {"name": "Handloom Khadi Kurta", "brand": "Khadi Gramodyog", "price": 1200.0},
+        {"name": "Organic Unbleached Cotton Tee", "brand": "ConsciousThread", "price": 890.0},
+    ],
+    "Refurbished Electronics": [
+        {"name": "Certified Refurbished Earbuds", "brand": "RefurbTech", "price": 1800.0},
+        {"name": "Refurbished Study Tablet", "brand": "GreenGadgets", "price": 9500.0},
+    ],
+    "Personal Care & Cosmetics": [
+        {"name": "Plastic-Bottled Shampoo & Wash", "brand": "GlowCorp", "price": 650.0},
+        {"name": "Synthetic Sunscreen & Serum Set", "brand": "UrbanStyle", "price": 1100.0},
+    ],
+    "Packaged Snacks & Beverages": [
+        {"name": "Imported Chips & Soda Multipack", "brand": "MegaFoods", "price": 480.0},
+        {"name": "Bottled Cold Coffee Pack (6x)", "brand": "QuickSip", "price": 420.0},
+    ],
+    "New Electronics & Gadgets": [
+        {"name": "Brand-New Gaming Headphones", "brand": "HyperVolt", "price": 3200.0},
+        {"name": "Fast-Charging Power Bank", "brand": "VoltMax", "price": 1900.0},
     ],
     "Fast Fashion Clothing": [
-        "Thrifted / second-hand apparel",
-        "Ethically made organic cotton or linen basics",
+        {"name": "Polyester Graphic T-Shirt", "brand": "TrendZara", "price": 999.0},
+        {"name": "Synthetic Party Jacket", "brand": "FlashWear", "price": 2499.0},
     ],
     "Leather Footwear & Bags": [
-        "Piñatex / cork / recycled canvas accessories",
-        "Repairing & resoling durable existing footwear",
+        {"name": "Genuine Leather Formal Shoes", "brand": "LuxHide", "price": 3400.0},
+        {"name": "Leather Messenger Bag", "brand": "RoyalTan", "price": 2900.0},
     ],
 }
 
-# Ethical / lower-impact brand keywords or names
+# Greener swaps with estimated price multiplier & target category for price + CO2 comparison
+GREEN_ALTERNATIVES = {
+    "Second-hand Clothing": [
+        {"swap": "Local Community Cloth Swap", "alt_category": "Second-hand Clothing", "price_factor": 0.50, "note": "Zero new manufacturing emissions"},
+        {"swap": "Upcycled / Mended Wardrobe Piece", "alt_category": "Second-hand Clothing", "price_factor": 0.40, "note": "Extends garment lifespan"},
+    ],
+    "Refillable Home Care": [
+        {"swap": "Zero-Waste Soap & Dish Bar", "alt_category": "Bamboo & Zero-Waste Essentials", "price_factor": 0.75, "note": "Eliminates plastic pouches"},
+        {"swap": "Bulk Refill Station Top-Up", "alt_category": "Refillable Home Care", "price_factor": 0.85, "note": "Reuses existing bottles"},
+    ],
+    "Bamboo & Zero-Waste Essentials": [
+        {"swap": "Locally Crafted Neem Alternative", "alt_category": "Bamboo & Zero-Waste Essentials", "price_factor": 0.90, "note": "Short local supply chain"},
+    ],
+    "Organic & Local Groceries": [
+        {"swap": "Direct Farmers' Mandi Produce", "alt_category": "Organic & Local Groceries", "price_factor": 0.80, "note": "Less cold-chain & packaging"},
+    ],
+    "Recycled Stationery & Books": [
+        {"swap": "Library Borrow / Second-hand Book", "alt_category": "Recycled Stationery & Books", "price_factor": 0.35, "note": "Lowest per-use footprint"},
+    ],
+    "Ethical Cotton / Khadi Apparel": [
+        {"swap": "Thrifted Handloom / Vintage Khadi", "alt_category": "Second-hand Clothing", "price_factor": 0.55, "note": "Circular reuse + natural fibre"},
+    ],
+    "Refurbished Electronics": [
+        {"swap": "Repair Existing Device / Battery", "alt_category": "Refurbished Electronics", "price_factor": 0.45, "note": "Avoids e-waste & mining"},
+    ],
+    "Personal Care & Cosmetics": [
+        {"swap": "Refillable Herbal / Soap-Bar Kit", "alt_category": "Refillable Home Care", "price_factor": 0.70, "note": "Cuts plastic packaging"},
+        {"swap": "Bamboo & Natural Loofah Set", "alt_category": "Bamboo & Zero-Waste Essentials", "price_factor": 0.65, "note": "Biodegradable essentials"},
+    ],
+    "Packaged Snacks & Beverages": [
+        {"swap": "Fresh Local Fruits & Roasted Chana", "alt_category": "Organic & Local Groceries", "price_factor": 0.75, "note": "Avoids multi-layer wrappers"},
+    ],
+    "New Electronics & Gadgets": [
+        {"swap": "Certified Refurbished Model", "alt_category": "Refurbished Electronics", "price_factor": 0.65, "note": "Saves money & manufacturing CO₂"},
+        {"swap": "Repair / Upgrade Existing Gear", "alt_category": "Refurbished Electronics", "price_factor": 0.35, "note": "Minimal e-waste impact"},
+    ],
+    "Fast Fashion Clothing": [
+        {"swap": "Curated Thrift / Second-hand Item", "alt_category": "Second-hand Clothing", "price_factor": 0.50, "note": "Much lower CO₂ & cost"},
+        {"swap": "Durable Organic Cotton / Khadi", "alt_category": "Ethical Cotton / Khadi Apparel", "price_factor": 0.95, "note": "Longer wear life, no synthetics"},
+    ],
+    "Leather Footwear & Bags": [
+        {"swap": "Cork / Recycled Canvas Alternative", "alt_category": "Ethical Cotton / Khadi Apparel", "price_factor": 0.70, "note": "Lower leather tanning footprint"},
+        {"swap": "Cobbler Resole & Repair", "alt_category": "Second-hand Clothing", "price_factor": 0.25, "note": "Restores existing pair cheaply"},
+    ],
+}
+
 ETHICAL_BRANDS = {
-    "thrift",
-    "eco",
-    "green",
-    "earth",
-    "khadi",
-    "organic",
-    "refurb",
-    "bamboo",
-    "conscious",
+    "thrift", "eco", "green", "earth", "khadi", "organic", "refurb",
+    "bamboo", "conscious", "relove", "kisan", "sustainable", "solar", "herbal",
 }
 
 ECO_TIPS = [
     "Buying second-hand or repairing items avoids manufacturing emissions from raw material extraction.",
     "Choosing local and seasonal groceries cuts cold-storage and long-haul transport emissions.",
     "Holding onto electronics for an extra year or two significantly lowers their lifetime footprint.",
-    "Refill packs reduce single-use plastic waste and lower shipping weight.",
+    "Concentrated refill packs reduce single-use plastic waste and lower shipping weight.",
+    "Bamboo grows rapidly without heavy chemical inputs, making it a low-impact material choice.",
 ]
 
 MOTIVATIONAL_QUOTES = [
@@ -87,38 +157,54 @@ MOTIVATIONAL_QUOTES = [
     "“Small, mindful choices repeated every day shape a greener world.” — ShopImpact",
 ]
 
-SAMPLE_PURCHASES = [
-    {
-        "date": datetime.date.today().replace(day=1),
-        "product_type": "Organic Groceries",
-        "brand": "Local Organic Farm",
-        "price": 850.0,
-        "co2_kg": round((850.0 / 100.0) * 0.22, 2),
-        "ethical_brand": True,
-    },
-    {
-        "date": datetime.date.today().replace(day=min(5, datetime.date.today().day)),
-        "product_type": "Second-hand Clothing",
-        "brand": "City Thrift Collective",
-        "price": 600.0,
-        "co2_kg": round((600.0 / 100.0) * 0.08, 2),
-        "ethical_brand": True,
-    },
-    {
-        "date": datetime.date.today().replace(day=min(10, datetime.date.today().day)),
-        "product_type": "Refillable Home Care",
-        "brand": "EarthRefill",
-        "price": 420.0,
-        "co2_kg": round((420.0 / 100.0) * 0.15, 2),
-        "ethical_brand": True,
-    },
-]
+
+def get_default_purchases() -> list:
+    today = datetime.date.today()
+    return [
+        {
+            "date": today.replace(day=1),
+            "product_name": "Weekly Seasonal Mandi Basket",
+            "product_type": "Organic & Local Groceries",
+            "brand": "Local Organic Farm",
+            "price": 850.0,
+            "co2_kg": round((850.0 / 100.0) * 0.22, 2),
+            "ethical_brand": True,
+        },
+        {
+            "date": today.replace(day=min(4, today.day)),
+            "product_name": "Vintage Cotton Shirt",
+            "product_type": "Second-hand Clothing",
+            "brand": "City Thrift Collective",
+            "price": 550.0,
+            "co2_kg": round((550.0 / 100.0) * 0.08, 2),
+            "ethical_brand": True,
+        },
+        {
+            "date": today.replace(day=min(7, today.day)),
+            "product_name": "Concentrated Floor Cleaner Refill",
+            "product_type": "Refillable Home Care",
+            "brand": "EarthRefill",
+            "price": 320.0,
+            "co2_kg": round((320.0 / 100.0) * 0.14, 2),
+            "ethical_brand": True,
+        },
+        {
+            "date": today.replace(day=min(10, today.day)),
+            "product_name": "Polyester Graphic T-Shirt",
+            "product_type": "Fast Fashion Clothing",
+            "brand": "TrendZara",
+            "price": 999.0,
+            "co2_kg": round((999.0 / 100.0) * 0.88, 2),
+            "ethical_brand": False,
+        },
+    ]
+
 
 # ==========================================
-# SESSION STATE INITIALIZATION
+# 3. SESSION STATE INITIALIZATION
 # ==========================================
 if "purchases" not in st.session_state:
-    st.session_state.purchases = list(SAMPLE_PURCHASES)
+    st.session_state.purchases = get_default_purchases()
 
 if "last_tip" not in st.session_state:
     st.session_state.last_tip = random.choice(ECO_TIPS)
@@ -126,9 +212,12 @@ if "last_tip" not in st.session_state:
 if "last_quote" not in st.session_state:
     st.session_state.last_quote = random.choice(MOTIVATIONAL_QUOTES)
 
+if "last_action_positive" not in st.session_state:
+    st.session_state.last_action_positive = True
+
 
 # ==========================================
-# MODULAR LOGIC FUNCTIONS
+# 4. MODULAR LOGIC FUNCTIONS
 # ==========================================
 def is_ethical_brand(brand_name: str) -> bool:
     """Checks if a brand name reflects eco/ethical keywords."""
@@ -144,20 +233,31 @@ def calculate_co2_kg(product_type: str, price: float) -> float:
     return round((price / 100.0) * multiplier, 2)
 
 
-def add_purchase(product_type: str, brand: str, price: float, purchase_date: datetime.date) -> dict:
+def add_purchase(
+    product_name: str,
+    product_type: str,
+    brand: str,
+    price: float,
+    purchase_date: datetime.date,
+) -> dict:
     """Creates and appends a purchase record to session_state.purchases."""
     co2_val = calculate_co2_kg(product_type, price)
+    ethical_flag = is_ethical_brand(brand)
+    multiplier = PRODUCT_MULTIPLIERS.get(product_type, 0.40)
+
     record = {
         "date": purchase_date,
+        "product_name": product_name.strip() if product_name.strip() else product_type,
         "product_type": product_type,
         "brand": brand.strip() if brand.strip() else "Unbranded / General",
         "price": round(float(price), 2),
         "co2_kg": co2_val,
-        "ethical_brand": is_ethical_brand(brand),
+        "ethical_brand": ethical_flag,
     }
     st.session_state.purchases.append(record)
     st.session_state.last_tip = random.choice(ECO_TIPS)
     st.session_state.last_quote = random.choice(MOTIVATIONAL_QUOTES)
+    st.session_state.last_action_positive = (multiplier <= 0.32) or ethical_flag
     return record
 
 
@@ -169,11 +269,17 @@ def filter_month_purchases(purchases: list, year: int, month: int) -> list:
     ]
 
 
-def evaluate_badges(month_purchases: list, monthly_co2_budget: float) -> list:
-    """Evaluates earned sustainability badges based on monthly CO2 and ethical choices."""
-    badges = []
+def evaluate_badges(month_purchases: list, monthly_co2_budget: float) -> tuple[list, list]:
+    """Evaluates earned and locked sustainability badges for the month."""
+    earned = []
+    locked = []
+
     if not month_purchases:
-        return badges
+        return earned, [
+            ("Eco Saver of the Month", "Keep monthly CO₂ within your target budget."),
+            ("Low Impact Shopper", "Make at least half of your buys in low-impact categories."),
+            ("Mindful Brand Champion", "Support at least 2 conscious or ethical brands."),
+        ]
 
     total_co2 = sum(p["co2_kg"] for p in month_purchases)
     ethical_count = sum(1 for p in month_purchases if p["ethical_brand"])
@@ -182,25 +288,70 @@ def evaluate_badges(month_purchases: list, monthly_co2_budget: float) -> list:
     )
 
     if total_co2 <= monthly_co2_budget:
-        badges.append(("Eco Saver of the Month", "Monthly CO₂ stayed within your target budget!"))
+        earned.append(("Eco Saver of the Month", "Monthly CO₂ stayed within your target budget!"))
+    else:
+        locked.append(("Eco Saver of the Month", f"{round(total_co2 - monthly_co2_budget, 2)} kg CO₂e over target."))
 
-    if low_impact_count >= max(1, len(month_purchases) // 2):
-        badges.append(("Low Impact Shopper", "Most of your logged buys are lower-impact categories."))
+    needed_low = max(1, len(month_purchases) // 2)
+    if low_impact_count >= needed_low:
+        earned.append(("Low Impact Shopper", "Most of your logged buys are lower-impact categories."))
+    else:
+        locked.append(("Low Impact Shopper", f"Log {needed_low - low_impact_count} more low-impact buy(s)."))
 
     if ethical_count >= 2:
-        badges.append(("Mindful Brand Champion", "Consistently supporting conscious & ethical brands."))
+        earned.append(("Mindful Brand Champion", "Consistently supporting conscious & ethical brands."))
+    else:
+        locked.append(("Mindful Brand Champion", f"Log {2 - ethical_count} more ethical-brand buy(s)."))
 
-    return badges
+    return earned, locked
 
 
-def draw_turtle_badge_image(earned_positive_choice: bool, high_contrast: bool) -> Image.Image:
+def build_price_comparison_df(product_type: str, base_price: float) -> pd.DataFrame:
+    """Builds a price and CO2 comparison table between current choice and greener swaps."""
+    base_co2 = calculate_co2_kg(product_type, base_price)
+    rows = [
+        {
+            "Option": f"Current: {product_type}",
+            "Price (₹)": round(base_price, 2),
+            "Est. CO₂ (kg)": base_co2,
+            "₹ Saved": 0.0,
+            "CO₂ Saved (kg)": 0.0,
+            "Note": "Planned baseline item",
+        }
+    ]
+    for alt in GREEN_ALTERNATIVES.get(product_type, []):
+        alt_price = round(base_price * alt["price_factor"], 2)
+        alt_co2 = calculate_co2_kg(alt["alt_category"], alt_price)
+        rows.append(
+            {
+                "Option": f"🌱 {alt['swap']}",
+                "Price (₹)": alt_price,
+                "Est. CO₂ (kg)": alt_co2,
+                "₹ Saved": round(base_price - alt_price, 2),
+                "CO₂ Saved (kg)": round(max(0.0, base_co2 - alt_co2), 2),
+                "Note": alt["note"],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def draw_turtle_badge_image(mode: str, high_contrast: bool) -> Image.Image:
     """
-    Attempts to draw a leaf/badge using Python's turtle graphics and convert it to a PIL Image.
-    Falls back cleanly to Pillow drawing if headless Turtle cannot open a window.
+    Draws an eco badge/leaf/footprint using Python's turtle graphics and converts it to a PIL Image.
+    Falls back cleanly to Pillow drawing on headless servers without a display.
     """
     bg_color = "#121212" if high_contrast else "#F4F1EA"
-    leaf_fill = "#4CAF50" if earned_positive_choice else "#D9822B"
     outline_color = "#FFFFFF" if high_contrast else "#1E3A2F"
+
+    if mode == "star":
+        fill_color = "#F4B400"
+        label_txt = "Eco Champion Star"
+    elif mode == "leaf":
+        fill_color = "#4CAF50"
+        label_txt = "Eco Leaf Emblem"
+    else:
+        fill_color = "#D9822B"
+        label_txt = "Carbon Footprint"
 
     if TURTLE_AVAILABLE:
         try:
@@ -213,25 +364,42 @@ def draw_turtle_badge_image(earned_positive_choice: bool, high_contrast: bool) -
             t.hideturtle()
             t.pensize(3)
             t.pencolor(outline_color)
-            t.fillcolor(leaf_fill)
+            t.fillcolor(fill_color)
 
-            # Draw a stylized leaf / eco emblem
-            t.penup()
-            t.goto(0, -65)
-            t.pendown()
-            t.setheading(60)
-            t.begin_fill()
-            t.circle(75, 90)
-            t.left(90)
-            t.circle(75, 90)
-            t.end_fill()
+            if mode == "star":
+                t.penup()
+                t.goto(-50, 18)
+                t.setheading(0)
+                t.pendown()
+                t.begin_fill()
+                for _ in range(5):
+                    t.forward(100)
+                    t.right(144)
+                t.end_fill()
+            elif mode == "leaf":
+                t.penup()
+                t.goto(0, -65)
+                t.pendown()
+                t.setheading(60)
+                t.begin_fill()
+                t.circle(75, 90)
+                t.left(90)
+                t.circle(75, 90)
+                t.end_fill()
 
-            # Center vein
-            t.penup()
-            t.goto(0, -65)
-            t.setheading(90)
-            t.pendown()
-            t.forward(115)
+                t.penup()
+                t.goto(0, -65)
+                t.setheading(90)
+                t.pendown()
+                t.forward(115)
+            else:
+                t.penup()
+                t.goto(0, -60)
+                t.setheading(0)
+                t.pendown()
+                t.begin_fill()
+                t.circle(38)
+                t.end_fill()
 
             screen.update()
             canvas = screen.getcanvas()
@@ -243,17 +411,21 @@ def draw_turtle_badge_image(earned_positive_choice: bool, high_contrast: bool) -
         except Exception:
             pass
 
-    # Fallback Pillow badge drawing (used when no display server is available)
     img = Image.new("RGB", (260, 220), color=bg_color)
     draw = ImageDraw.Draw(img)
-    draw.ellipse([65, 35, 195, 165], fill=leaf_fill, outline=outline_color, width=4)
+    draw.ellipse([65, 35, 195, 165], fill=fill_color, outline=outline_color, width=4)
     draw.line([(130, 50), (130, 185)], fill=outline_color, width=3)
-    draw.text((62, 185), "Eco Leaf Emblem", fill=outline_color)
+    draw.text((68, 188), label_txt, fill=outline_color)
     return img
 
 
+def purchases_to_csv(purchases: list) -> bytes:
+    """Converts purchase records into downloadable CSV bytes."""
+    return pd.DataFrame(purchases).to_csv(index=False).encode("utf-8")
+
+
 # ==========================================
-# STYLING (EARTHY PALETTE + HIGH CONTRAST)
+# 5. STYLING (EARTHY PALETTE + HIGH CONTRAST)
 # ==========================================
 high_contrast_mode = st.sidebar.toggle("High-Contrast Accessibility Mode", value=False)
 
@@ -262,12 +434,14 @@ if high_contrast_mode:
     card_bg = "#1D2620"
     text_main = "#F7FAF7"
     accent_green = "#6EE787"
+    accent_sand = "#253129"
     border_col = "#A3E635"
 else:
     bg_main = "#F6F3EC"
     card_bg = "#FFFDF9"
     text_main = "#1F2D24"
     accent_green = "#2E6F40"
+    accent_sand = "#EAE4D7"
     border_col = "#C8D5C5"
 
 st.markdown(
@@ -295,17 +469,29 @@ st.markdown(
             opacity: 0.9;
             margin-bottom: 1rem;
         }}
+        .info-pill {{
+            display: inline-block;
+            background-color: {accent_sand};
+            color: {text_main};
+            border: 1px solid {border_col};
+            border-radius: 999px;
+            padding: 4px 12px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-right: 6px;
+            margin-top: 4px;
+        }}
     </style>
     """,
     unsafe_allow_html=True,
 )
 
 # ==========================================
-# HEADER & SIDEBAR CONTROLS
+# 6. HEADER & SIDEBAR CONTROLS
 # ==========================================
 st.markdown('<div class="big-title">🌿 ShopImpact</div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="sub-caption">Mindful, eco-conscious shopping tracker — estimate CO₂ impact, spot greener swaps, and earn eco badges.</div>',
+    '<div class="sub-caption">Mindful, eco-conscious shopping tracker — estimate CO₂ impact, compare greener prices, and earn eco badges.</div>',
     unsafe_allow_html=True,
 )
 
@@ -328,27 +514,100 @@ with st.sidebar:
     )
     show_all_history = st.checkbox("Show all-time purchases table", value=False)
 
-    if st.button("Reset Demo Data"):
-        st.session_state.purchases = list(SAMPLE_PURCHASES)
-        st.rerun()
+    st.divider()
+    st.subheader("CSV Data")
+    if st.session_state.purchases:
+        st.download_button(
+            "Download CSV",
+            data=purchases_to_csv(st.session_state.purchases),
+            file_name=f"shopimpact_{selected_year}_{selected_month:02d}.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+
+    uploaded_csv = st.file_uploader("Upload Purchases CSV", type=["csv"])
+    if uploaded_csv is not None:
+        try:
+            df_csv = pd.read_csv(uploaded_csv)
+            req = {"date", "product_type", "brand", "price"}
+            if req.issubset(df_csv.columns):
+                loaded = []
+                for _, r in df_csv.iterrows():
+                    p_type = str(r["product_type"])
+                    p_price = float(r["price"])
+                    p_brand = str(r["brand"])
+                    p_name = str(r["product_name"]) if "product_name" in df_csv.columns else p_type
+                    p_date = pd.to_datetime(r["date"]).date()
+                    loaded.append(
+                        {
+                            "date": p_date,
+                            "product_name": p_name,
+                            "product_type": p_type,
+                            "brand": p_brand,
+                            "price": round(p_price, 2),
+                            "co2_kg": calculate_co2_kg(p_type, p_price),
+                            "ethical_brand": is_ethical_brand(p_brand),
+                        }
+                    )
+                st.session_state.purchases = loaded
+                st.success(f"Imported {len(loaded)} purchases.")
+            else:
+                st.error("CSV needs columns: date, product_type, brand, price.")
+        except Exception as exc:
+            st.error(f"CSV error: {exc}")
+
+    st.divider()
+    b1, b2 = st.columns(2)
+    with b1:
+        if st.button("Undo Last", use_container_width=True) and st.session_state.purchases:
+            st.session_state.purchases.pop()
+            st.rerun()
+    with b2:
+        if st.button("Reset Demo", use_container_width=True):
+            st.session_state.purchases = get_default_purchases()
+            st.rerun()
 
 # ==========================================
-# TOP SECTION: PLANNED PURCHASE INPUTS
+# 7. TOP SECTION: PLANNED PURCHASE INPUTS
 # ==========================================
 st.markdown('<div class="shop-card">', unsafe_allow_html=True)
 st.subheader("1. Log a Planned Purchase")
 
-with st.form("purchase_form", clear_on_submit=True):
-    col_a, col_b, col_c, col_d = st.columns([2.2, 2.0, 1.5, 1.5])
+p_col1, p_col2 = st.columns([1.4, 2.6])
+with p_col1:
+    product_type = st.selectbox(
+        "Product Type",
+        options=list(PRODUCT_MULTIPLIERS.keys()),
+    )
+with p_col2:
+    presets = CATALOG_PRESETS.get(product_type, [])
+    preset_options = ["Custom Product"] + [
+        f"{item['name']} ({item['brand']}) — ₹{item['price']:,.0f}" for item in presets
+    ]
+    selected_preset = st.selectbox("Sample Product Catalog (Optional)", options=preset_options)
+
+default_prod_name = ""
+default_brand = ""
+default_price = 500.0
+if selected_preset != "Custom Product":
+    p_idx = preset_options.index(selected_preset) - 1
+    default_prod_name = presets[p_idx]["name"]
+    default_brand = presets[p_idx]["brand"]
+    default_price = float(presets[p_idx]["price"])
+
+with st.form("purchase_form", clear_on_submit=False):
+    col_a, col_b, col_c, col_d = st.columns([2.1, 1.8, 1.3, 1.3])
 
     with col_a:
-        product_type = st.selectbox(
-            "Product Type",
-            options=list(PRODUCT_MULTIPLIERS.keys()),
+        product_name_input = st.text_input(
+            "Product Name",
+            value=default_prod_name,
+            placeholder="e.g., Cotton Kurta, Refurbished Earbuds",
         )
     with col_b:
         brand_input = st.text_input(
             "Brand Name",
+            value=default_brand,
             placeholder="e.g., EarthRefill, Local Thrift, BrandX",
         )
     with col_c:
@@ -356,7 +615,7 @@ with st.form("purchase_form", clear_on_submit=True):
             "Price (₹)",
             min_value=10.0,
             max_value=500000.0,
-            value=500.0,
+            value=default_price,
             step=50.0,
         )
     with col_d:
@@ -365,23 +624,34 @@ with st.form("purchase_form", clear_on_submit=True):
             value=today,
         )
 
-    # Instant preview inside form
     preview_co2 = calculate_co2_kg(product_type, price_input)
-    st.caption(f"Estimated footprint for this item: **{preview_co2:.2f} kg CO₂e**")
+    brand_status = "Ethical / Eco Brand" if is_ethical_brand(brand_input) else "Standard Brand"
+    st.markdown(
+        f'<span class="info-pill">Est. Footprint: {preview_co2:.2f} kg CO₂e</span>'
+        f'<span class="info-pill">Multiplier: {PRODUCT_MULTIPLIERS[product_type]:.2f} kg/₹100</span>'
+        f'<span class="info-pill">{brand_status}</span>',
+        unsafe_allow_html=True,
+    )
 
     submitted = st.form_submit_button("Add Purchase & Update Impact", type="primary")
 
 if submitted:
-    logged = add_purchase(product_type, brand_input, price_input, purchase_date)
+    logged = add_purchase(
+        product_name=product_name_input,
+        product_type=product_type,
+        brand=brand_input,
+        price=price_input,
+        purchase_date=purchase_date,
+    )
     st.success(
-        f"Logged **{logged['product_type']}** ({logged['brand']}) for **₹{logged['price']:,.2f}** — "
+        f"Logged **{logged['product_name']}** ({logged['brand']}) for **₹{logged['price']:,.2f}** — "
         f"Estimated impact: **{logged['co2_kg']:.2f} kg CO₂e**."
     )
 
 st.markdown("</div>", unsafe_allow_html=True)
 
 # ==========================================
-# MAIN BODY: CENTER DASHBOARD + SIDE BADGES & TURTLE
+# 8. MAIN BODY: CENTER DASHBOARD + SIDE BADGES & TURTLE
 # ==========================================
 month_records = filter_month_purchases(st.session_state.purchases, selected_year, selected_month)
 total_spend = sum(p["price"] for p in month_records)
@@ -406,36 +676,63 @@ with dash_col:
     if month_records:
         df_month = pd.DataFrame(month_records)
         df_month["date"] = pd.to_datetime(df_month["date"])
-        by_category = df_month.groupby("product_type", as_index=False)["co2_kg"].sum()
 
-        st.markdown("**CO₂ Footprint by Product Type (kg CO₂e)**")
-        st.bar_chart(by_category.set_index("product_type"))
+        g_tab1, g_tab2, g_tab3, g_tab4 = st.tabs(
+            ["CO₂ by Category", "Cumulative Trend", "Spend vs. CO₂", "Purchases Table"]
+        )
 
-        display_records = st.session_state.purchases if show_all_history else month_records
-        st.markdown("**Logged Purchases**")
-        st.dataframe(pd.DataFrame(display_records), use_container_width=True, hide_index=True)
+        with g_tab1:
+            by_category = df_month.groupby("product_type", as_index=False)["co2_kg"].sum()
+            st.bar_chart(by_category.set_index("product_type"))
+
+        with g_tab2:
+            daily_co2 = df_month.groupby("date", as_index=False)["co2_kg"].sum().sort_values("date")
+            daily_co2["Cumulative CO₂"] = daily_co2["co2_kg"].cumsum()
+            daily_co2["Monthly Target"] = monthly_co2_budget
+            st.line_chart(daily_co2.set_index("date")[["Cumulative CO₂", "Monthly Target"]])
+
+        with g_tab3:
+            by_spend = df_month.groupby("product_type", as_index=False)[["price"]].sum()
+            st.bar_chart(by_spend.set_index("product_type"))
+
+        with g_tab4:
+            display_records = st.session_state.purchases if show_all_history else month_records
+            st.dataframe(pd.DataFrame(display_records), use_container_width=True, hide_index=True)
     else:
         st.info("No purchases logged for this month yet. Add one above to see your live dashboard!")
 
     st.markdown("</div>", unsafe_allow_html=True)
 
-    # Greener Alternatives Section
+    # Price Comparison & Greener Alternatives Section
     st.markdown('<div class="shop-card">', unsafe_allow_html=True)
-    st.subheader("3. Greener Alternatives for Your Choice")
-    st.write(f"Selected category: **{product_type}**")
+    st.subheader("3. Price & CO₂ Comparison — Greener Alternatives")
+    st.write(f"Comparing **₹{price_input:,.2f}** on **{product_type}** against lower-impact swaps:")
+
+    comp_df = build_price_comparison_df(product_type, price_input)
+    st.dataframe(comp_df, use_container_width=True, hide_index=True)
+
+    if len(comp_df) > 1:
+        st.bar_chart(comp_df.set_index("Option")[["Est. CO₂ (kg)"]])
+
     for alt in GREEN_ALTERNATIVES.get(product_type, []):
-        st.markdown(f"- 🌱 {alt}")
+        st.markdown(f"- 🌱 **{alt['swap']}** — {alt['note']}")
     st.markdown("</div>", unsafe_allow_html=True)
 
 with side_col:
     st.markdown('<div class="shop-card">', unsafe_allow_html=True)
     st.subheader("4. Eco Badges & Turtle Emblem")
 
-    earned_badges = evaluate_badges(month_records, monthly_co2_budget)
-    positive_choice = len(earned_badges) > 0 and total_co2 <= monthly_co2_budget
+    earned_badges, locked_badges = evaluate_badges(month_records, monthly_co2_budget)
+
+    if len(earned_badges) >= 2 and total_co2 <= monthly_co2_budget:
+        turtle_mode = "star"
+    elif st.session_state.last_action_positive and total_co2 <= monthly_co2_budget:
+        turtle_mode = "leaf"
+    else:
+        turtle_mode = "footprint"
 
     turtle_img = draw_turtle_badge_image(
-        earned_positive_choice=positive_choice,
+        mode=turtle_mode,
         high_contrast=high_contrast_mode,
     )
     st.image(turtle_img, caption="Turtle Eco Emblem", use_container_width=True)
@@ -445,6 +742,11 @@ with side_col:
             st.success(f"🏅 **{badge_title}** — {badge_desc}")
     else:
         st.warning("Keep your monthly CO₂ within target or pick greener categories to unlock badges!")
+
+    if locked_badges:
+        with st.expander("Next badges to unlock"):
+            for l_title, l_hint in locked_badges:
+                st.markdown(f"- **{l_title}:** {l_hint}")
 
     st.markdown("</div>", unsafe_allow_html=True)
 
